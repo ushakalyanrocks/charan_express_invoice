@@ -32,12 +32,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Inject Supabase credentials into HTML files
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          AUTH_SUPABASE_URL: ${{ secrets.AUTH_SUPABASE_URL }}
+          AUTH_SUPABASE_ANON_KEY: ${{ secrets.AUTH_SUPABASE_ANON_KEY }}
+          DATA_SUPABASE_URL: ${{ secrets.DATA_SUPABASE_URL }}
+          DATA_SUPABASE_ANON_KEY: ${{ secrets.DATA_SUPABASE_ANON_KEY }}
         run: |
-          sed -i "s|%%ADMIN_EMAIL%%|${{ secrets.ADMIN_EMAIL }}|g" config.js
-          sed -i "s|%%AUTH_SUPABASE_URL%%|${{ secrets.AUTH_SUPABASE_URL }}|g" config.js
-          sed -i "s|%%AUTH_SUPABASE_ANON_KEY%%|${{ secrets.AUTH_SUPABASE_ANON_KEY }}|g" config.js
-          sed -i "s|%%DATA_SUPABASE_URL%%|${{ secrets.DATA_SUPABASE_URL }}|g" config.js
-          sed -i "s|%%DATA_SUPABASE_ANON_KEY%%|${{ secrets.DATA_SUPABASE_ANON_KEY }}|g" config.js
+          for name in AUTH_SUPABASE_URL AUTH_SUPABASE_ANON_KEY DATA_SUPABASE_URL DATA_SUPABASE_ANON_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required Actions secret: $name"
+              exit 1
+            fi
+          done
+          sed -i "s|%%ADMIN_EMAIL%%|${ADMIN_EMAIL}|g" config.js
+          sed -i "s|%%AUTH_SUPABASE_URL%%|${AUTH_SUPABASE_URL}|g" config.js
+          sed -i "s|%%AUTH_SUPABASE_ANON_KEY%%|${AUTH_SUPABASE_ANON_KEY}|g" config.js
+          sed -i "s|%%DATA_SUPABASE_URL%%|${DATA_SUPABASE_URL}|g" config.js
+          sed -i "s|%%DATA_SUPABASE_ANON_KEY%%|${DATA_SUPABASE_ANON_KEY}|g" config.js
           mkdir site && cp index.html login.html config.js header.png footer.png logo.png QRCode.jpeg site/
       - name: Setup Pages
         uses: actions/configure-pages@v5
