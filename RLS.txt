@@ -1,3 +1,5 @@
+-- Run this in the DATA Supabase project's SQL Editor, not the auth project.
+-- These policies let any signed-in user view and manage invoice records.
 ALTER TABLE clients ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "auth_all" ON clients;

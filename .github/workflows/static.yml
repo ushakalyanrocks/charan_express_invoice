@@ -33,7 +33,6 @@ jobs:
         uses: actions/checkout@v4
       - name: Inject Supabase credentials into HTML files
         env:
-          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           AUTH_SUPABASE_URL: ${{ secrets.AUTH_SUPABASE_URL }}
           AUTH_SUPABASE_ANON_KEY: ${{ secrets.AUTH_SUPABASE_ANON_KEY }}
           DATA_SUPABASE_URL: ${{ secrets.DATA_SUPABASE_URL }}
@@ -45,7 +44,6 @@ jobs:
               exit 1
             fi
           done
-          sed -i "s|%%ADMIN_EMAIL%%|${ADMIN_EMAIL}|g" config.js
           sed -i "s|%%AUTH_SUPABASE_URL%%|${AUTH_SUPABASE_URL}|g" config.js
           sed -i "s|%%AUTH_SUPABASE_ANON_KEY%%|${AUTH_SUPABASE_ANON_KEY}|g" config.js
           sed -i "s|%%DATA_SUPABASE_URL%%|${DATA_SUPABASE_URL}|g" config.js

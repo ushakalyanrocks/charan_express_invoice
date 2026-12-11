@@ -1659,7 +1659,7 @@ tbody tr:hover td{background:var(--ice);cursor:pointer;}
 window.addEventListener('DOMContentLoaded', async () => {
   const user = await currentUser();
   if (!user) { window.location.replace('./login.html'); return; }
-  initApp(user);
+  initApp();
 });
 window.addEventListener('pageshow', async function(e) {
   if (e.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
@@ -1934,16 +1934,12 @@ let ALL=[], SHOWN=[], activeFilter='all', curInv=null;
 let currentPage = 1;
 let pageSize = DEFAULT_PAGE_SIZE;
 
-function initApp(user) {
+function initApp() {
   if (!FEATURES.payroll) {
     const b = ge('sb-payroll');
     [b.previousElementSibling, b.previousElementSibling.previousElementSibling, b, ge('panel-payroll')].forEach(e => e.style.display = 'none');
   }
   if (!FEATURES.quotation) [ge('sb-quotation'), ge('panel-quotation'), document.querySelector('[onclick="waTemplate(\'quotation\')"]')].forEach(e => e.style.display = 'none');
-    const addInvoiceBtn = document.getElementById('sb-addinvoice');
-  if (addInvoiceBtn) {
-    addInvoiceBtn.style.display = user.email === ADMIN_EMAIL ? '' : 'none';
-  }
   const savedName = localStorage.getItem('ce_name') || 'Charan Express';
   const savedAddr = localStorage.getItem('ce_addr') || '';
   const savedCur  = localStorage.getItem('ce_cur')  || 'SGD ';
