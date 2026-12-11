@@ -1642,6 +1642,10 @@ tbody tr:hover td{background:var(--ice);cursor:pointer;}
 window.addEventListener('DOMContentLoaded', async () => {
   const user = await currentUser();
   if (!user) { window.location.replace('./login.html'); return; }
+  const addInvoiceBtn = document.getElementById('sb-addinvoice');
+  if (addInvoiceBtn) {
+    addInvoiceBtn.style.display = user.email === 'saranyasriram2014@gmail.com' ? '' : 'none';
+  }
   initApp();
 });
 window.addEventListener('pageshow', async function(e) {
