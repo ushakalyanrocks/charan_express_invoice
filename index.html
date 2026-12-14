@@ -9,6 +9,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <style>
 :root{
@@ -35,7 +36,7 @@ body{font-family:'Outfit',sans-serif;background:var(--pale);color:var(--ink);min
 
 /* ── HEADER BANNER ─────────────────────────────────────────── */
 .header-banner{line-height:0;}
-.header-banner-img{width:100%;height:auto;display:block;}
+.header-banner-img{width:100%;max-width:1241px;height:auto;display:block;margin:0 auto;}
 
 /* ── NAV ─────────────────────────────────────────────────── */
 .nav{
@@ -973,7 +974,24 @@ tbody tr:hover td{background:var(--ice);cursor:pointer;}
   <button class="sb-btn active" id="sb-invoices" onclick="showPanel('invoices',this)">
     <span class="sb-ico">📋</span> Invoices
   </button>
+  <button class="sb-btn" id="sb-customers" onclick="showPanel('customers',this)">
+    <span class="sb-ico">👥</span> Our Customers
+  </button>
 
+  <div class="sb-divider"></div>
+  <div class="sb-section">Payroll</div>
+  <button class="sb-btn" id="sb-payroll" onclick="showPanel('payroll',this)">
+    <span class="sb-ico">💰</span> Payroll
+  </button>
+
+  <div class="sb-divider"></div>
+  <div class="sb-section">Tools</div>
+  <button class="sb-btn" id="sb-quotation" onclick="showPanel('quotation',this)">
+    <span class="sb-ico">📄</span> Quotation
+  </button>
+  <button class="sb-btn" id="sb-whatsapp" onclick="showPanel('whatsapp',this)">
+    <span class="sb-ico">💬</span> WhatsApp
+  </button>
   
   <button class="sb-btn" id="sb-addinvoice" onclick="showPanel('addinvoice',this)">
     <span class="sb-ico">➕</span> Add Invoice
@@ -1449,7 +1467,7 @@ tbody tr:hover td{background:var(--ice);cursor:pointer;}
     <div class="pr-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
         <div class="pr-card-title" style="margin-bottom:0;padding-bottom:0;border-bottom:none;">Line Items</div>
-        <button class="qt-add-row-btn" style="margin-top:0" onclick="aiAddRow()">+ Add Row</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="qt-add-row-btn" style="margin-top:0;" onclick="document.getElementById('ai_xlsfile').click()">📥 Import Excel</button><input type="file" id="ai_xlsfile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importLineItems(this,'ai')"/><button class="qt-add-row-btn" style="margin-top:0" onclick="aiAddRow()">+ Add Row</button><button class="qt-add-row-btn" style="margin-top:0;color:#c0392b" onclick="clearLineItems('ai')">🗑 Clear All</button></div>
       </div>
       <div style="overflow-x:auto">
         <table class="qt-items-table" style="min-width:580px">
@@ -1591,7 +1609,7 @@ tbody tr:hover td{background:var(--ice);cursor:pointer;}
       <div class="pr-card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <div class="pr-card-title" style="margin-bottom:0;padding-bottom:0;border-bottom:none;">Line Items</div>
-          <button class="qt-add-row-btn" style="margin-top:0" onclick="eiAddRow()">+ Add Row</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="qt-add-row-btn" style="margin-top:0;" onclick="document.getElementById('ei_xlsfile').click()">📥 Import Excel</button><input type="file" id="ei_xlsfile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importLineItems(this,'ei')"/><button class="qt-add-row-btn" style="margin-top:0" onclick="eiAddRow()">+ Add Row</button><button class="qt-add-row-btn" style="margin-top:0;color:#c0392b" onclick="clearLineItems('ei')">🗑 Clear All</button></div>
         </div>
         <div style="overflow-x:auto">
           <table class="qt-items-table" style="min-width:580px">
@@ -1642,11 +1660,7 @@ tbody tr:hover td{background:var(--ice);cursor:pointer;}
 window.addEventListener('DOMContentLoaded', async () => {
   const user = await currentUser();
   if (!user) { window.location.replace('./login.html'); return; }
-  const addInvoiceBtn = document.getElementById('sb-addinvoice');
-  if (addInvoiceBtn) {
-    addInvoiceBtn.style.display = user.email === 'saranyasriram2014@gmail.com' ? '' : 'none';
-  }
-  initApp();
+  initApp(user);
 });
 window.addEventListener('pageshow', async function(e) {
   if (e.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
@@ -1921,12 +1935,16 @@ let ALL=[], SHOWN=[], activeFilter='all', curInv=null;
 let currentPage = 1;
 let pageSize = DEFAULT_PAGE_SIZE;
 
-function initApp() {
+function initApp(user) {
   if (!FEATURES.payroll) {
     const b = ge('sb-payroll');
     [b.previousElementSibling, b.previousElementSibling.previousElementSibling, b, ge('panel-payroll')].forEach(e => e.style.display = 'none');
   }
   if (!FEATURES.quotation) [ge('sb-quotation'), ge('panel-quotation'), document.querySelector('[onclick="waTemplate(\'quotation\')"]')].forEach(e => e.style.display = 'none');
+    const addInvoiceBtn = document.getElementById('sb-addinvoice');
+  if (addInvoiceBtn) {
+    addInvoiceBtn.style.display = user.email === ADMIN_EMAIL ? '' : 'none';
+  }
   const savedName = localStorage.getItem('ce_name') || 'Charan Express';
   const savedAddr = localStorage.getItem('ce_addr') || '';
   const savedCur  = localStorage.getItem('ce_cur')  || 'SGD ';
@@ -3321,6 +3339,70 @@ function prFmtMonth(raw){
 // ══════════════════════════════════════════════════════════════
 let aiRowId = 0;
 
+
+function escAttr(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── Excel import for line items (prefix 'ai' = add invoice, 'ei' = edit invoice) ──
+function xlDate(v){
+  if (v instanceof Date && !isNaN(v)) {
+    return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');
+  }
+  const s = String(v ?? '').trim();
+  let m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);
+  if (m) return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[0] : '';
+}
+function xlNum(v){
+  const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g,''));
+  return isNaN(n) ? '' : n;
+}
+async function importLineItems(input, p){
+  const file = input.files[0]; input.value = '';
+  if (!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:true });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'', raw:true });
+    let col = { date:0, desc:1, qty:2, rate:3 }, start = 0;
+    const hi = rows.findIndex(r => r.some(c => /desc|particular|item/i.test(String(c))));
+    if (hi >= 0) {
+      start = hi + 1;
+      rows[hi].forEach((c,i) => {
+        const s = String(c).toLowerCase();
+        if (/date/.test(s)) col.date = i;
+        else if (/desc|particular|item/.test(s)) col.desc = i;
+        else if (/qty|quantity/.test(s)) col.qty = i;
+        else if (/rate|price|unit/.test(s)) col.rate = i;
+      });
+    }
+    const items = rows.slice(start).map(r => ({
+      date: xlDate(r[col.date]), desc: String(r[col.desc] ?? '').trim(),
+      qty: xlNum(r[col.qty]) || 1, rate: xlNum(r[col.rate])
+    })).filter(x => x.desc && x.rate !== '');
+    if (!items.length) { alert('No valid rows found. Columns needed: Date, Description, Qty, Rate.'); return; }
+    const tb = ge(p + '_tbody');
+    [...tb.querySelectorAll('tr')].forEach(tr => {
+      const v = [...tr.querySelectorAll('input')].map(i => i.value.trim());
+      if (!v[1] && !v[3]) tr.remove();
+    });
+    items.forEach(x => window[p + 'AddRow'](x.date, x.desc, x.qty, x.rate));
+    [...tb.children].forEach((r,i) => r.cells[0].textContent = i + 1);
+    window[p + 'CalcTotal']();
+    alert(items.length + ' line item(s) imported.');
+  } catch (e) {
+    console.error(e); alert('Could not read the file: ' + (e.message || e));
+  }
+}
+
+function clearLineItems(p){
+  const tb = ge(p + '_tbody');
+  if (!tb.children.length) return;
+  if (!confirm('Remove all line items from this invoice form?')) return;
+  tb.innerHTML = '';
+  window[p + 'AddRow']();
+  window[p + 'CalcTotal']();
+}
+
 function aiInit() {
   // Default billing date = today
   ge('ai_billingdate').value = today_str();
@@ -3339,7 +3421,7 @@ function aiAddRow(date='', desc='', qty='', rate='') {
   tr.innerHTML = `
     <td style="text-align:center;color:#7a6e58;font-weight:600;font-size:.82rem">${idx}</td>
     <td><input type="date" value="${date}" oninput="aiCalcTotal()" style="min-width:130px"/></td>
-    <td><input type="text" placeholder="Description" value="${desc}" oninput="aiClearRowErr(${n});aiCalcTotal()"/></td>
+    <td><input type="text" placeholder="Description" value="${escAttr(desc)}" oninput="aiClearRowErr(${n});aiCalcTotal()"/></td>
     <td><input type="number" placeholder="1" value="${qty}" step="0.01" oninput="aiClearRowErr(${n});aiCalcTotal()" style="text-align:center"/></td>
     <td><input type="number" placeholder="0.00" value="${rate}" min="0" step="0.01" oninput="aiClearRowErr(${n});aiCalcTotal()" style="text-align:right"/></td>
     <td style="text-align:right;font-weight:600;font-size:.85rem;color:var(--ink)" id="aiamt${n}">S$ 0.00</td>
@@ -3743,7 +3825,7 @@ function eiAddRow(date='', desc='', qty='', rate='') {
   tr.innerHTML = `
     <td style="text-align:center;color:#7a6e58;font-weight:600;font-size:.82rem">${idx}</td>
     <td><input type="date" value="${date}" oninput="eiCalcTotal()" style="min-width:130px"/></td>
-    <td><input type="text" placeholder="Description" value="${desc}" oninput="eiClearRowErr(${n});eiCalcTotal()"/></td>
+    <td><input type="text" placeholder="Description" value="${escAttr(desc)}" oninput="eiClearRowErr(${n});eiCalcTotal()"/></td>
     <td><input type="number" placeholder="1" value="${qty}" step="0.01" oninput="eiClearRowErr(${n});eiCalcTotal()" style="text-align:center"/></td>
     <td><input type="number" placeholder="0.00" value="${rate}" min="0" step="0.01" oninput="eiClearRowErr(${n});eiCalcTotal()" style="text-align:right"/></td>
     <td style="text-align:right;font-weight:600;font-size:.85rem;color:var(--ink)" id="eiamt${n}">S$ 0.00</td>
