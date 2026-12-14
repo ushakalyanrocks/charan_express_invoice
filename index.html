@@ -3344,9 +3344,10 @@ function escAttr(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'
 
 // ── Excel import for line items (prefix 'ai' = add invoice, 'ei' = edit invoice) ──
 function xlDate(v){
-  if (v instanceof Date && !isNaN(v)) {
-    return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');
-  }
+  let d = null;
+  if (typeof v === 'number' && v > 20000 && v < 80000) d = new Date(Math.round((v - 25569) * 86400000));
+  else if (v instanceof Date && !isNaN(v)) d = new Date(Date.UTC(v.getFullYear(), v.getMonth(), v.getDate()));
+  if (d) return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');
   const s = String(v ?? '').trim();
   let m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);
   if (m) return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
@@ -3354,32 +3355,70 @@ function xlDate(v){
   return m ? m[0] : '';
 }
 function xlNum(v){
+  if (typeof v === 'number') return v;
   const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g,''));
   return isNaN(n) ? '' : n;
+}
+// Reads the invoice layout used by KAIRA / JIT sheets (and plain Date | Description | Qty | Rate sheets):
+//  - customer name + address sit under "BILLING ADDRESS:"
+//  - the table header has DATE, DESCRIPTION and TOTAL PRICE (or Qty / Rate)
+//  - a date is typed only on the first row of each day, so it carries down
+//  - a row with a price starts a new line item; rows without a price (JIT) are extra detail
+//    for the item above, so they are joined into its description
+//  - reading stops at "Grand Total"
+function parseInvoiceSheet(rows){
+  const txt = c => String(c ?? '').replace(/\s+/g,' ').trim();
+  const hi = rows.findIndex(r => r.some(c => /^(desc|particular|item)/i.test(txt(c))));
+  const col = { date:-1, desc:-1, qty:-1, rate:-1, amt:-1 };
+  let start = 0, name = '', address = '';
+  if (hi >= 0) {
+    start = hi + 1;
+    rows[hi].forEach((c,i) => {
+      const s = txt(c).toLowerCase();
+      if (!s) return;
+      if (/date/.test(s)) col.date = i;
+      else if (/desc|particular|item/.test(s)) col.desc = i;
+      else if (/qty|quantity/.test(s)) col.qty = i;
+      else if (/rate|unit/.test(s)) col.rate = i;
+      else if (/total|amount|price/.test(s)) col.amt = i;
+    });
+    const bi = rows.slice(0, hi).findIndex(r => r.some(c => /billing address|bill to/i.test(txt(c))));
+    if (bi >= 0) {
+      const lines = rows.slice(bi + 1, hi)
+        .map(r => txt(r.find(c => txt(c))))
+        .filter(s => s.length > 2);
+      name = lines[0] || '';
+      address = lines.slice(1).join(', ').replace(/[,.\s]+$/,'').replace(/,\s*,/g,',');
+    }
+  } else { col.date = 0; col.desc = 1; col.qty = 2; col.rate = 3; }
+  const items = []; let lastDate = '', gt = null;
+  for (const r of rows.slice(start)) {
+    if (r.some(c => /grand\s*total/i.test(txt(c)))) { const g = xlNum(r[col.amt]); gt = g === '' ? null : g; break; }
+    const d = col.date >= 0 ? xlDate(r[col.date]) : '';
+    if (d) lastDate = d;
+    const desc = txt(r[col.desc]);
+    if (!desc) continue;
+    const price = col.rate >= 0 ? xlNum(r[col.rate]) : xlNum(r[col.amt]);
+    if (price === '') {
+      if (items.length) items[items.length - 1].desc += ', ' + desc;
+      continue;
+    }
+    const qty = col.qty >= 0 ? (xlNum(r[col.qty]) || 1) : 1;
+    items.push({ date: d || lastDate, desc, qty, rate: price, text: typeof r[col.rate >= 0 ? col.rate : col.amt] === 'string' });
+  }
+  return { name, address, items, gt };
 }
 async function importLineItems(input, p){
   const file = input.files[0]; input.value = '';
   if (!file) return;
   try {
-    const wb = XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:true });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'', raw:true });
-    let col = { date:0, desc:1, qty:2, rate:3 }, start = 0;
-    const hi = rows.findIndex(r => r.some(c => /desc|particular|item/i.test(String(c))));
-    if (hi >= 0) {
-      start = hi + 1;
-      rows[hi].forEach((c,i) => {
-        const s = String(c).toLowerCase();
-        if (/date/.test(s)) col.date = i;
-        else if (/desc|particular|item/.test(s)) col.desc = i;
-        else if (/qty|quantity/.test(s)) col.qty = i;
-        else if (/rate|price|unit/.test(s)) col.rate = i;
-      });
-    }
-    const items = rows.slice(start).map(r => ({
-      date: xlDate(r[col.date]), desc: String(r[col.desc] ?? '').trim(),
-      qty: xlNum(r[col.qty]) || 1, rate: xlNum(r[col.rate])
-    })).filter(x => x.desc && x.rate !== '');
-    if (!items.length) { alert('No valid rows found. Columns needed: Date, Description, Qty, Rate.'); return; }
+    const wb = XLSX.read(await file.arrayBuffer(), { type:'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const ref = XLSX.utils.decode_range(ws['!ref']);
+    ref.e.c = Math.min(ref.e.c, ref.s.c + 9); ref.e.r = Math.min(ref.e.r, ref.s.r + 1500);
+    const rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'', raw:true, range:ref });
+    const { name, address, items, gt } = parseInvoiceSheet(rows);
+    if (!items.length) { alert('No valid rows found. Columns needed: Date, Description and Total Price (or Qty and Rate).'); return; }
     const tb = ge(p + '_tbody');
     [...tb.querySelectorAll('tr')].forEach(tr => {
       const v = [...tr.querySelectorAll('input')].map(i => i.value.trim());
@@ -3388,7 +3427,16 @@ async function importLineItems(input, p){
     items.forEach(x => window[p + 'AddRow'](x.date, x.desc, x.qty, x.rate));
     [...tb.children].forEach((r,i) => r.cells[0].textContent = i + 1);
     window[p + 'CalcTotal']();
-    alert(items.length + ' line item(s) imported.');
+    let note = '';
+    if (p === 'ai') {
+      if (name && !ge('ai_name').value.trim()) ge('ai_name').value = name;
+      if (address && !ge('ai_address').value.trim()) ge('ai_address').value = address;
+    }
+    const sum = items.reduce((s,x) => s + x.qty * x.rate, 0);
+    if (gt !== null && Math.abs(gt - sum) > 0.005) note = '\nNote: the file’s Grand Total is ' + gt.toFixed(2) + ' but the lines add up to ' + sum.toFixed(2) + '. Please check.';
+    const tx = items.filter(x => x.text);
+    if (tx.length) note += '\nPrice typed as text in the file (included): ' + tx.map(x => x.desc.slice(0, 40)).join('; ') + '.';
+    alert(items.length + ' line item(s) imported. Total S$ ' + sum.toFixed(2) + '.' + note);
   } catch (e) {
     console.error(e); alert('Could not read the file: ' + (e.message || e));
   }
