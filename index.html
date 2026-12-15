@@ -2036,6 +2036,24 @@ function getQty(li){ const v=parseFloat(li.qty||li.quantity||''); return isNaN(v
 function getPrice(li){ return parseFloat(li.unit_price||li.price||li.amount||0)||0; }
 function getInvNum(r){ const v=r.invoice_number||r.invoice_no||r.id||''; return String(v).trim(); }
 function getLineItemDate(li){ return li.date||li.delivery_date||li.service_date||li.item_date||''; }
+function toISODate(value){
+  const date=String(value||'').trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  const dmy=date.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  return dmy ? `${dmy[3]}-${dmy[2].padStart(2,'0')}-${dmy[1].padStart(2,'0')}` : '';
+}
+function toDisplayDate(value){
+  const iso=toISODate(value);
+  if(!iso) return value||'';
+  const [year,month,day]=iso.split('-');
+  return `${day}-${month}-${year}`;
+}
+function dateValueTime(value){
+  const iso=toISODate(value);
+  if(!iso) return 0;
+  const [year,month,day]=iso.split('-').map(Number);
+  return Date.UTC(year,month-1,day);
+}
 
 function build(clients, lineItems){
   const validClients = clients.filter(c => {
@@ -2112,7 +2130,7 @@ function renderRows(){
     <tr style="animation:up .3s ease ${i*.04}s both" onclick="openInv('${esc(inv.number)}')">
       <td><span class="inum">#${inv.number}</span></td>
       <td><span class="cname">${inv.name||'—'}</span><span class="caddr">${shortAddr(inv.addr)}</span></td>
-      <td style="color:var(--muted);font-size:.81rem">${inv.billingDate}</td>
+      <td style="color:var(--muted);font-size:.81rem">${toDisplayDate(inv.billingDate)}</td>
       <td style="text-align:right"><span class="amtcell">${cur} ${fmt(inv.total)}</span></td>
       <td>${mkBadge(inv.status)}</td>
       <td><div class="acts" onclick="event.stopPropagation()">
@@ -2170,9 +2188,7 @@ function openInv(num){
         const parseDate = (li) => {
           const raw = getLineItemDate(li);
           if (!raw) return 0;
-          const [dd, mm, yyyy] = raw.split(/[-\/]/);
-          if (!dd || !mm || !yyyy) return 0;
-          return new Date(`${yyyy}-${mm}-${dd}`).getTime();
+          return dateValueTime(raw);
         };
         const dateDiff = parseDate(a) - parseDate(b);
         if (dateDiff !== 0) return dateDiff;
@@ -2185,7 +2201,7 @@ function openInv(num){
   const rows = hasItems
     ? sortedItems.map(li=>{
         const q=getQty(li),p=getPrice(li),d=getDesc(li);
-        const liDate=getLineItemDate(li);
+        const liDate=toDisplayDate(getLineItemDate(li));
         return `<tr>${showDateCol?`<td class="date-col">${liDate||'—'}</td>`:''}<td>${d}</td><td class="c">${q}</td><td class="r">${cur} ${fmt(p)}</td><td class="r bold">${cur} ${fmt(q*p)}</td></tr>`;
       }).join('')
     : `<tr>${showDateCol?`<td class="date-col">—</td>`:''}<td style="color:var(--muted);font-style:italic">Invoice total (no line item breakdown)</td><td class="c">—</td><td class="r">—</td><td class="r bold">${cur} ${fmt(inv.total)}</td></tr>`;
@@ -2200,7 +2216,7 @@ function openInv(num){
       </div>
       <div class="inv-numbox">
         <div class="inv-num-lbl">Invoice</div><div class="inv-num">#${inv.number}</div>
-        <div class="inv-num-sub">${inv.billingDate?`<div>Billing Date: ${inv.billingDate}</div>`:''}${inv.due?`<div>Due: ${inv.due}</div>`:''}</div>
+        <div class="inv-num-sub">${inv.billingDate?`<div>Billing Date: ${toDisplayDate(inv.billingDate)}</div>`:''}${inv.due?`<div>Due: ${inv.due}</div>`:''}</div>
       </div>
     </div>
     <div class="inv-rule"></div>
@@ -2237,9 +2253,7 @@ function sortLineItems(items) {
     const parseDate = (li) => {
       const raw = getLineItemDate(li);
       if (!raw) return 0;
-      const [dd, mm, yyyy] = raw.split(/[-\/]/);
-      if (!dd || !mm || !yyyy) return 0;
-      return new Date(`${yyyy}-${mm}-${dd}`).getTime();
+      return dateValueTime(raw);
     };
     const dateDiff = parseDate(a) - parseDate(b);
     if (dateDiff !== 0) return dateDiff;
@@ -2311,7 +2325,7 @@ async function makePDF(inv){
   doc.setTextColor(130,150,180); doc.text('INVOICE',W-M-numW-labelW,metaY);
   doc.setTextColor(11,29,58); doc.text(numStr,W-M,metaY,{align:'right'});
   doc.setFont('helvetica','normal'); doc.setFontSize(14); doc.setTextColor(11,29,58);
-  if(inv.billingDate) doc.text('Billing Date: '+inv.billingDate,W-M,metaY+8,{align:'right'});
+  if(inv.billingDate) doc.text('Billing Date: '+toDisplayDate(inv.billingDate),W-M,metaY+8,{align:'right'});
   if(inv.due) doc.text('Due: '+inv.due,W-M,metaY+14,{align:'right'});
 
   const partyY=CONTENT_TOP+4;
@@ -2327,7 +2341,7 @@ async function makePDF(inv){
   const tableY=partyY+14+aLines.length*5.5+3;
   const tableHead=hasLineItemDates?[['Date','Description','Qty','Rate','Amount']]:[['Description','Qty','Rate','Amount']];
   const allRows=sortLineItems(inv.items||[]).map(li=>{
-    const q=getQty(li),p=getPrice(li),d=getDesc(li),liDate=getLineItemDate(li);
+    const q=getQty(li),p=getPrice(li),d=getDesc(li),liDate=toDisplayDate(getLineItemDate(li));
     if(hasLineItemDates) return [liDate||'—',d.toUpperCase(),String(q),cur+' '+fmt(p),cur+' '+fmt(q*p)];
     return [d.toUpperCase(),String(q),cur+' '+fmt(p),cur+' '+fmt(q*p)];
   });
@@ -3548,10 +3562,7 @@ async function aiSubmit() {
     return;
   }
 
-  // ── Convert billing date: YYYY-MM-DD (date input) → DD-MM-YYYY (text storage) ──
-  const billingDateRaw = ge('ai_billingdate').value;
-  const [by, bm, bd]  = billingDateRaw.split('-');
-  const billingDate   = `${bd}-${bm}-${by}`;
+  const billingDate = ge('ai_billingdate').value;
 
   // ── Validate line items ──
   const rows = [...ge('ai_tbody').querySelectorAll('tr')];
@@ -3574,12 +3585,7 @@ async function aiSubmit() {
     if (isNaN(qty) || qty === 0)    { r.cells[3].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
     if (isNaN(rate)) { r.cells[4].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
 
-    // Convert line-item date: YYYY-MM-DD → DD-MM-YYYY (null if blank)
-    let dateVal = null;
-    if (dateInput.value) {
-      const [y, m, d] = dateInput.value.split('-');
-      dateVal = `${d}-${m}-${y}`;
-    }
+    const dateVal = dateInput.value || null;
 
     if (rowOk) {
       lineItems.push({
@@ -3789,17 +3795,7 @@ function openEditInvoiceModal() {
   // Initialize edit form with current invoice data
   ge('ei_invnum').value = curInv.number || '';
   
-  // Convert billing date: DD-MM-YYYY → YYYY-MM-DD (for date input)
-  const billingDateRaw = curInv.billingDate || '';
-  let billingDateISO = '';
-  if (billingDateRaw) {
-    const parts = billingDateRaw.split('-');
-    if (parts.length === 3) {
-      const [dd, mm, yyyy] = parts;
-      billingDateISO = `${yyyy}-${mm}-${dd}`;
-    }
-  }
-  ge('ei_billingdate').value = billingDateISO;
+  ge('ei_billingdate').value = toISODate(curInv.billingDate);
   ge('ei_status').value = curInv.status || '';
   ge('ei_name').value = curInv.name || '';
   ge('ei_address').value = curInv.addr || '';
@@ -3815,9 +3811,7 @@ function openEditInvoiceModal() {
       const parseDate = (li) => {
         const raw = getLineItemDate(li);
         if (!raw) return 0;
-        const [dd, mm, yyyy] = raw.split(/[-\/]/);
-        if (!dd || !mm || !yyyy) return 0;
-        return new Date(`${yyyy}-${mm}-${dd}`).getTime();
+        return dateValueTime(raw);
       };
       const dateDiff = parseDate(a) - parseDate(b);
       if (dateDiff !== 0) return dateDiff;
@@ -3825,15 +3819,7 @@ function openEditInvoiceModal() {
     });
     
     sortedItems.forEach(li => {
-      let date = getLineItemDate(li) || '';
-      // Convert date from DD-MM-YYYY to YYYY-MM-DD for date input
-      if (date) {
-        const parts = date.split('-');
-        if (parts.length === 3) {
-          const [dd, mm, yyyy] = parts;
-          date = `${yyyy}-${mm}-${dd}`;
-        }
-      }
+      const date = toISODate(getLineItemDate(li));
       const desc = getDesc(li) || '';
       const qty = getQty(li) || '';
       const rate = getPrice(li) || '';
@@ -3936,10 +3922,7 @@ async function eiSubmit() {
     return;
   }
 
-  // Convert billing date: YYYY-MM-DD → DD-MM-YYYY
-  const billingDateRaw = ge('ei_billingdate').value;
-  const [by, bm, bd] = billingDateRaw.split('-');
-  const billingDate = `${bd}-${bm}-${by}`;
+  const billingDate = ge('ei_billingdate').value;
 
   // Validate line items
   const rows = [...ge('ei_tbody').querySelectorAll('tr')];
@@ -3962,12 +3945,7 @@ async function eiSubmit() {
     if (isNaN(qty) || qty === 0)    { r.cells[3].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
     if (isNaN(rate)) { r.cells[4].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
 
-    // Convert line-item date: YYYY-MM-DD → DD-MM-YYYY (null if blank)
-    let dateVal = null;
-    if (dateInput.value) {
-      const [y, m, d] = dateInput.value.split('-');
-      dateVal = `${d}-${m}-${y}`;
-    }
+    const dateVal = dateInput.value || null;
 
     if (rowOk) {
       lineItems.push({
@@ -4228,9 +4206,7 @@ function qicMoveToDate() {
 
 function qicHandleDate(dateVal) {
   if (!dateVal) { qicBot('⚠️ Please pick a valid date.'); return; }
-  // Convert YYYY-MM-DD → DD-MM-YYYY for storage
-  const [y, m, d] = dateVal.split('-');
-  QIC.data.billingDate = `${d}-${m}-${y}`;
+  QIC.data.billingDate = dateVal;
   QIC.data.billingDateDisplay = new Date(dateVal).toLocaleDateString('en-GB', {
     day: '2-digit', month: 'short', year: 'numeric'
   });
@@ -4267,7 +4243,7 @@ function qicMoveToDeliveryDate() {
   qicHideInput();
   // Default = billing date (most common case)
   const billingISO = QIC.data.billingDate
-    ? QIC.data.billingDate.split('-').reverse().join('-')   // DD-MM-YYYY → YYYY-MM-DD
+    ? QIC.data.billingDate
     : new Date().toISOString().slice(0, 10);
 
   qicBot('📦 When was the delivery / service date?\n\n<em style="font-size:.75rem;color:var(--muted)">This date appears on the line item — may differ from billing date.</em>');
@@ -4276,8 +4252,7 @@ function qicMoveToDeliveryDate() {
 
 function qicHandleDeliveryDate(dateVal) {
   if (!dateVal) { qicBot('⚠️ Please pick a valid date.'); return; }
-  const [y, m, d] = dateVal.split('-');
-  QIC.data.deliveryDate        = `${d}-${m}-${y}`;
+  QIC.data.deliveryDate        = dateVal;
   QIC.data.deliveryDateDisplay = new Date(dateVal).toLocaleDateString('en-GB', {
     day: '2-digit', month: 'short', year: 'numeric'
   });
