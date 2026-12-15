@@ -3562,7 +3562,13 @@ async function aiSubmit() {
     return;
   }
 
-  const billingDate = ge('ai_billingdate').value;
+  const billingDate = toISODate(ge('ai_billingdate').value);
+  if (!billingDate) {
+    ge('ai_billingdate').classList.add('error');
+    ge('ai-error').style.display = 'block';
+    ge('ai-error-msg').textContent = 'Billing Date is invalid. Use the date picker or DD-MM-YYYY.';
+    return;
+  }
 
   // ── Validate line items ──
   const rows = [...ge('ai_tbody').querySelectorAll('tr')];
@@ -3585,7 +3591,7 @@ async function aiSubmit() {
     if (isNaN(qty) || qty === 0)    { r.cells[3].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
     if (isNaN(rate)) { r.cells[4].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
 
-    const dateVal = dateInput.value || null;
+    const dateVal = toISODate(dateInput.value) || null;
 
     if (rowOk) {
       lineItems.push({
@@ -3922,7 +3928,13 @@ async function eiSubmit() {
     return;
   }
 
-  const billingDate = ge('ei_billingdate').value;
+  const billingDate = toISODate(ge('ei_billingdate').value);
+  if (!billingDate) {
+    ge('ei_billingdate').classList.add('error');
+    ge('ei-error').style.display = 'block';
+    ge('ei-error-msg').textContent = 'Billing Date is invalid. Use the date picker or DD-MM-YYYY.';
+    return;
+  }
 
   // Validate line items
   const rows = [...ge('ei_tbody').querySelectorAll('tr')];
@@ -3945,7 +3957,7 @@ async function eiSubmit() {
     if (isNaN(qty) || qty === 0)    { r.cells[3].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
     if (isNaN(rate)) { r.cells[4].querySelector('input').classList.add('error'); liValid=false; rowOk=false; }
 
-    const dateVal = dateInput.value || null;
+    const dateVal = toISODate(dateInput.value) || null;
 
     if (rowOk) {
       lineItems.push({
@@ -4345,7 +4357,7 @@ async function qicSaveInvoice() {
       invoice_number: invNum,
       name:           d.clientName,
       address:        d.clientAddress || null,
-      billing_date:   d.billingDate,
+      billing_date:   toISODate(d.billingDate),
       status:         d.status,
       total:          total,
     }, { onConflict: 'invoice_number' });
@@ -4357,7 +4369,7 @@ async function qicSaveInvoice() {
       description:    d.description,
       qty:            d.qty,
       unit_price:     d.rate,
-      date:           d.deliveryDate,   // ← delivery date, not billing date
+      date:           toISODate(d.deliveryDate) || null,   // ← delivery date, not billing date
     }]);
     if (e2) throw new Error(e2.message);
 
